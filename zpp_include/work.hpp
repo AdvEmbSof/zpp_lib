@@ -34,8 +34,8 @@
 #include <utility>
 
 // zpp_lib
-#include "zpp_include/non_copyable.hpp"
 #include "zpp_include/zephyr_result.hpp"
+#include "zpp_include/zpp_assert.hpp"
 
 namespace zpp_lib {
 
@@ -44,23 +44,37 @@ public:
   using Method = void (Obj::*)(Args...);
   explicit Work(Obj* obj, Method f, Args... args) noexcept
       : _work(), _obj(obj), _work_method(f), _args(std::make_tuple(std::forward<Args>(args)...)) {
+    ZPP_ASSERT(obj != nullptr, "Object must not be nullptr");
+    static_assert(std::conjunction_v<std::negation<std::is_reference<Args>>...>,
+                  "Work stores copies of its arguments; reference arguments are not supported");
     k_work_init(&_work, &Work::s_thunk);
   }
 
-  ~Work() = default;
-
-  // allow to modify the params
-  void set_params(Args... args) {
-    // params should not be modified when the work is pending
-    // we silently reject the new args, as if the UI (button) would be greyed out
-    if (k_work_is_pending(&_work)) {
-      return;
-    }
-    _args = std::make_tuple(std::forward<Args>(args)...);
+  ~Work() {
+    // k_work_cancel_sync waits if the handler is currently executing;
+    // safe from any thread EXCEPT the workqueue thread that runs this handler
+    (void)k_work_cancel_sync(&_work, nullptr);
   }
 
-  [[nodiscard]] struct k_work* native_handle() noexcept {
-    return &_work;
+  // submit_to submits the work to the specified work queue.
+  // The work will be executed by the work queue thread.
+  [[nodiscard]] ZephyrResult submit_to(k_work_q* q) {
+    auto ret = k_work_submit_to_queue(q, &_work);
+    if (ret < 0) {
+      return ZephyrResult(zephyr_to_zpp_error_code(ret));
+    }
+    return {};
+  }
+
+  // allow to modify the params
+  [[nodiscard]] bool set_params(Args... args) {
+    // params should not be modified when the work is pending
+    // we reject the new args, as if the UI (button) would be greyed out
+    if (k_work_is_pending(&_work)) {
+      return false;
+    }
+    _args = std::make_tuple(std::forward<Args>(args)...);
+    return true;
   }
 
   // a Work instance is not copyable, neither movable
