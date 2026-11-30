@@ -124,10 +124,9 @@ public:
     // @retval 1 if work was not submitted and has been queued to @p queue
     // @retval 2 if work was running and has been queued to the queue that was running
     // it
-    auto ret = k_work_submit_to_queue(&_work_queue, work.native_handle());
-    if (ret != 0 && ret != 1 && ret != 2) {
-      ZPP_ASSERT(false, "Failed to submit work: %d", ret);
-      res.assign_error(zephyr_to_zpp_error_code(ret));
+    res = work.submit_to(&_work_queue);
+    if (!res) {
+      ZPP_ASSERT(false, "Failed to submit work: %d", static_cast<int>(res.error()));
       return res;
     }
     return res;
