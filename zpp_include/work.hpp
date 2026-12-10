@@ -53,7 +53,7 @@ public:
   ~Work() {
     // k_work_cancel_sync waits if the handler is currently executing;
     // safe from any thread EXCEPT the workqueue thread that runs this handler
-    (void)k_work_cancel_sync(&_work, nullptr);
+    (void)k_work_cancel(&_work);
   }
 
   // submit_to submits the work to the specified work queue.
