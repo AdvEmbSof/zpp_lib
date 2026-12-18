@@ -35,12 +35,18 @@ namespace zpp_lib {
 constexpr k_timeout_t milliseconds_to_ticks(const std::chrono::milliseconds& d) noexcept {
   // This is a Zephyr macro
   // NOLINTNEXTLINE(readability-math-missing-parentheses)
+  if (d == std::chrono::milliseconds::max()) {
+    return K_FOREVER;
+  }
   return {K_MSEC(d.count())};
 }
 
 constexpr k_timeout_t microseconds_to_ticks(const std::chrono::microseconds& d) noexcept {
   // This is a Zephyr macro
   // NOLINTNEXTLINE(readability-math-missing-parentheses)
+  if (d == std::chrono::microseconds::max()) {
+    return K_FOREVER;
+  }
   return {K_USEC(d.count())};
 }
 

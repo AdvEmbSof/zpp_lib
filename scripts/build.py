@@ -68,8 +68,11 @@ elif native_sim:
     extra_overlay_file = configs_dir + "/boards/native_sim.overlay"
 elif board == "nrf5340dk/nrf5340/cpuapp":
     extra_overlay_file = configs_dir + "/boards/nrf5340dk_nrf5340_cpuapp.overlay"
-cmd.extend(["--extra-dtc-overlay",
-            extra_overlay_file])
+elif board == "disco_l475_iot1":
+    extra_overlay_file = configs_dir + "/boards/disco_l475_iot1.overlay"
+if extra_overlay_file:
+    cmd.extend(["--extra-dtc-overlay",
+                extra_overlay_file])
 
 # Build and add configuration files
 conf_files = [configs_dir + "/prj.conf"]

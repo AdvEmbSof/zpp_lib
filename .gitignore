@@ -1,5 +1,7 @@
 .cache/
+.vscode/
 build*/**
 */build*/**
 .west/**
 twister-out*/**
+

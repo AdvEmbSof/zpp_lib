@@ -26,8 +26,8 @@
 #include "zpp_include/utils.hpp"
 
 // zephyr
-#include <zephyr/debug/cpu_load.h>
 #include <zephyr/kernel.h>
+#include <zephyr/sys/cpu_load.h>
 #include <zephyr/sys/sys_heap.h>
 
 // std

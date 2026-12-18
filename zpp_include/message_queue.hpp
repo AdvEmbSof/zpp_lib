@@ -77,7 +77,11 @@ public:
     }
     return res;
   }
-
+  
+  [[nodiscard]] ZephyrBoolResult put(const T& data) {
+    return try_put_for(std::chrono::microseconds::max(), data);
+  }
+  
   [[nodiscard]] ZephyrBoolResult try_get_for(const std::chrono::microseconds& timeout, T& data) {
     k_timeout_t k_timeout = microseconds_to_ticks(timeout);
     auto ret              = k_msgq_get(_p_msgq, &data, k_timeout);
@@ -92,6 +96,10 @@ public:
       res.assign_error(zephyr_to_zpp_error_code(ret));
     }
     return res;
+  }
+
+  [[nodiscard]] ZephyrBoolResult get(T& data) {
+    return try_get_for(std::chrono::microseconds::max(), data);
   }
 
   uint32_t get_nbr_of_queued_messages() {
