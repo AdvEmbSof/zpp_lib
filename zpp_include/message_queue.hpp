@@ -53,18 +53,19 @@ public:
         gMsgqInstanceCount < CONFIG_ZPP_MSGQ_POOL_SIZE, "Too many message queues created (pool size is %d)", CONFIG_ZPP_MSGQ_POOL_SIZE);
 
     // update the thread instance count
-    k_msgq_init(&ZPP_MESSAGE_QUEUE_ARRAY[gMsgqInstanceCount], msgqBuffer, sizeof(T), QueueSize);
+    k_msgq_init(&ZPP_MESSAGE_QUEUE_ARRAY[gMsgqInstanceCount], msgqBuffer, sizeof(MessageData), QueueSize);
     _p_msgq = &ZPP_MESSAGE_QUEUE_ARRAY[gMsgqInstanceCount];
     gMsgqInstanceCount++;
 #else   // CONFIG_USERSPACE
   MessageQueue() : _p_msgq(&_msgq) {
-    k_msgq_init(&_msgq, _msgq_buffer, sizeof(T), QueueSize);
+    k_msgq_init(&_msgq, _msgq_buffer, sizeof(MessageData), QueueSize);
 #endif  // // CONFIG_USERSPACE
   }
 
   [[nodiscard]] ZephyrBoolResult try_put_for(const std::chrono::microseconds& timeout, const T& data) {
+    MessageData msg_data{MessageData::Kind::Data, data};
     auto k_timeout = microseconds_to_ticks(timeout);
-    auto ret       = k_msgq_put(_p_msgq, &data, k_timeout);
+    auto ret       = k_msgq_put(_p_msgq, &msg_data, k_timeout);
     ZephyrBoolResult res;
     if ((K_TIMEOUT_EQ(k_timeout, K_NO_WAIT) && ret == -ENOMSG) || (!K_TIMEOUT_EQ(k_timeout, K_NO_WAIT) && ret == -EAGAIN)) {
       // timeout -> return false without error
@@ -83,8 +84,9 @@ public:
   }
   
   [[nodiscard]] ZephyrBoolResult try_get_for(const std::chrono::microseconds& timeout, T& data) {
+    MessageData msg_data;
     k_timeout_t k_timeout = microseconds_to_ticks(timeout);
-    auto ret              = k_msgq_get(_p_msgq, &data, k_timeout);
+    auto ret              = k_msgq_get(_p_msgq, &msg_data, k_timeout);
     ZephyrBoolResult res;
     if ((K_TIMEOUT_EQ(k_timeout, K_NO_WAIT) && ret == -ENOMSG) || (!K_TIMEOUT_EQ(k_timeout, K_NO_WAIT) && ret == -EAGAIN)) {
       // timeout -> return false without error
@@ -94,6 +96,14 @@ public:
       ZPP_ASSERT(false, "Cannot get message: %d (timeout is %lld msecs)", ret, timeout.count());
       res.assign_value(false);
       res.assign_error(zephyr_to_zpp_error_code(ret));
+    }
+    else if (msg_data.kind == MessageData::Kind::Cancel) {
+      // cancellation -> return false without error
+      res.assign_value(false);
+    } 
+    else {
+      data = std::move(msg_data.data);
+      res.assign_value(true);
     }
     return res;
   }
@@ -106,20 +116,41 @@ public:
     return k_msgq_num_used_get(_p_msgq);
   }
 
-#if CONFIG_USERSPACE
+   [[nodiscard]] ZephyrBoolResult cancel() {
+    MessageData msg_data{MessageData::Kind::Cancel, T{}};
+    auto ret = k_msgq_put(_p_msgq, &msg_data, K_NO_WAIT);
+    ZephyrBoolResult res;
+    if (ret != 0) {
+      // failure -> return false with error
+      ZPP_ASSERT(false, "Cannot cancel message queue: %d", ret);
+      res.assign_value(false);
+      res.assign_error(zephyr_to_zpp_error_code(ret));
+    } else {
+      res.assign_value(true);
+    }
+    return res;
+   }
+
+#if CONFIGERSPACE
   void grant_access(k_tid_t tid) {
     k_object_access_grant(_p_msgq, tid);
   }
 #endif  // CONFIG_USERSPACE
 
 private:
+  // encapsulate T into a struct with a kind tag allowing cancellation of the message queue get operation
+  struct MessageData {
+    enum class Kind : uint8_t { Data, Cancel } kind;
+    T data;
+  };
 #if CONFIG_USERSPACE
 #else   // CONFIG_USERSPACE
   struct k_msgq _msgq = {};
   // We need to provide a buffer for the message queue.
   // Allocation is done statically to avoid dynamic allocation in user space, which is acceptable.
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,-warnings-as-errors) --- zephyr requires
-  char _msgq_buffer[sizeof(T) * QueueSize] = {};
+  alignas(alignof(struct MessageData)) 
+  char _msgq_buffer[sizeof(MessageData) * QueueSize] = {};
 #endif  // CONFIG_USERSPACE
   struct k_msgq* _p_msgq = nullptr;
 };  // NOLINT(readability/braces)
