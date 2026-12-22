@@ -187,11 +187,13 @@ void Utils::log_heap_summary() {
 
 void Utils::log_cpu_load() {
 #if CONFIG_CPU_LOAD
-  int load         = cpu_load_get(true);
-  uint32_t percent = load / 10;
-  int32_t fraction = load % 10;
+  int load = cpu_load_get(true);
+  if (load < 0) {
+    ZPP_LOG_ERR("Failed to get CPU load: %d", load);
+    return;
+  }
   ZPP_LOG_INF("=== CPU Load Summary ===");
-  ZPP_LOG_INF("\tCPU Load: %d.%03d%%\n", percent, fraction);
+  ZPP_LOG_INF("\tCPU Load: %d.%d%%\n", load / 10, load % 10);
 #else   // CONFIG_CPU_LOAD
   ZPP_LOG_WRN("CPU Load not available (enable CONFIG_CPU_LOAD)");
 #endif  // CONFIG_CPU_LOAD
